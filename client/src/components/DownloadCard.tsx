@@ -96,14 +96,16 @@ export function DownloadCard() {
         
         setStatus("complete");
         
-        const link = document.createElement("a");
-        link.href = data.downloadUrl;
-        link.target = "_blank";
-        link.rel = "noopener noreferrer";
-        link.download = `${videoInfo.title || "video"}.mp4`;
-        document.body.appendChild(link);
-        link.click();
-        document.body.removeChild(link);
+        if (data.downloadUrl !== "DEMO_MODE") {
+          const link = document.createElement("a");
+          link.href = data.downloadUrl;
+          link.target = "_blank";
+          link.rel = "noopener noreferrer";
+          link.download = `${videoInfo.title || "video"}.mp4`;
+          document.body.appendChild(link);
+          link.click();
+          document.body.removeChild(link);
+        }
       } else {
         setError("Link de download não disponível. O vídeo pode ser privado ou restrito.");
         setStatus("error");
@@ -194,14 +196,23 @@ export function DownloadCard() {
         <div className="flex flex-col gap-3 sm:flex-row">
           {status === "complete" ? (
             <>
-              <Button 
-                className="flex-1 h-14 text-base gap-2" 
-                onClick={() => videoInfo?.downloadUrl && window.open(videoInfo.downloadUrl, "_blank")}
-                data-testid="button-download-file"
-              >
-                <Download className="h-5 w-5" />
-                Abrir Download
-              </Button>
+              {videoInfo?.downloadUrl === "DEMO_MODE" ? (
+                <div className="flex-1 flex flex-col items-center gap-2 p-4 rounded-md bg-muted/50">
+                  <CheckCircle className="h-8 w-8 text-green-500" />
+                  <p className="text-center text-sm text-muted-foreground">
+                    Modo Demonstração - Configure a API para downloads reais
+                  </p>
+                </div>
+              ) : (
+                <Button 
+                  className="flex-1 h-14 text-base gap-2" 
+                  onClick={() => videoInfo?.downloadUrl && window.open(videoInfo.downloadUrl, "_blank")}
+                  data-testid="button-download-file"
+                >
+                  <Download className="h-5 w-5" />
+                  Abrir Download
+                </Button>
+              )}
               <Button
                 variant="outline"
                 className="h-14 text-base"

@@ -23,8 +23,8 @@ async function fetchVideoInfo(url: string, platform: Platform): Promise<VideoInf
       thumbnail: `https://picsum.photos/seed/${Date.now()}/640/360`,
       duration: platform === "youtube" ? "15:42" : "0:45",
       platform,
-      downloadUrl: "",
-      quality: "HD",
+      downloadUrl: "DEMO_MODE",
+      quality: "HD (Demo)",
     };
   }
 
