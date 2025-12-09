@@ -6,25 +6,19 @@ import { Input } from "@/components/ui/input";
 import { Card } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
 import { Badge } from "@/components/ui/badge";
+import { apiRequest } from "@/lib/queryClient";
+import type { VideoInfo, Platform } from "@shared/schema";
 
-type Platform = "youtube" | "instagram" | "tiktok" | null;
-type Status = "idle" | "validating" | "fetching" | "downloading" | "complete" | "error";
+type Status = "idle" | "validating" | "fetching" | "ready" | "downloading" | "complete" | "error";
 
-interface VideoInfo {
-  title: string;
-  thumbnail: string;
-  duration: string;
-  platform: Platform;
-}
-
-const detectPlatform = (url: string): Platform => {
+const detectPlatform = (url: string): Platform | null => {
   if (url.includes("youtube.com") || url.includes("youtu.be")) return "youtube";
   if (url.includes("instagram.com")) return "instagram";
-  if (url.includes("tiktok.com") || url.includes("tiktok")) return "tiktok";
+  if (url.includes("tiktok.com") || url.includes("vm.tiktok")) return "tiktok";
   return null;
 };
 
-const PlatformIcon = ({ platform }: { platform: Platform }) => {
+const PlatformIcon = ({ platform }: { platform: Platform | null }) => {
   const iconClass = "h-5 w-5";
   switch (platform) {
     case "youtube":
@@ -40,7 +34,7 @@ const PlatformIcon = ({ platform }: { platform: Platform }) => {
 
 export function DownloadCard() {
   const [url, setUrl] = useState("");
-  const [platform, setPlatform] = useState<Platform>(null);
+  const [platform, setPlatform] = useState<Platform | null>(null);
   const [status, setStatus] = useState<Status>("idle");
   const [progress, setProgress] = useState(0);
   const [videoInfo, setVideoInfo] = useState<VideoInfo | null>(null);
@@ -54,7 +48,7 @@ export function DownloadCard() {
     if (status === "error") setStatus("idle");
   };
 
-  const simulateDownload = async () => {
+  const fetchVideoInfo = async () => {
     if (!url.trim()) {
       setError("Por favor, cole uma URL de vídeo");
       return;
@@ -70,34 +64,55 @@ export function DownloadCard() {
     setStatus("validating");
     setError("");
 
-    // todo: remove mock functionality - simulate validation
-    await new Promise((r) => setTimeout(r, 800));
-
-    setStatus("fetching");
-    // todo: remove mock functionality - simulate fetching video info
-    await new Promise((r) => setTimeout(r, 1200));
-
-    // todo: remove mock functionality - mock video info
-    setVideoInfo({
-      title: detectedPlatform === "youtube" 
-        ? "Como Criar Sites Profissionais - Tutorial Completo 2024"
-        : detectedPlatform === "instagram"
-        ? "Reel Viral - Dicas de Produtividade"
-        : "TikTok Trend - Dance Challenge",
-      thumbnail: `https://picsum.photos/seed/${Date.now()}/640/360`,
-      duration: detectedPlatform === "youtube" ? "15:42" : "0:45",
-      platform: detectedPlatform,
-    });
-
-    setStatus("downloading");
-
-    // todo: remove mock functionality - simulate download progress
-    for (let i = 0; i <= 100; i += 5) {
-      setProgress(i);
-      await new Promise((r) => setTimeout(r, 100));
+    try {
+      setStatus("fetching");
+      const response = await apiRequest("POST", "/api/video/info", { url });
+      const data: VideoInfo = await response.json();
+      
+      setVideoInfo(data);
+      setStatus("ready");
+    } catch (err: any) {
+      console.error("Error fetching video info:", err);
+      const errorMessage = err?.message || "Erro ao buscar informações do vídeo";
+      setError(errorMessage);
+      setStatus("error");
     }
+  };
 
-    setStatus("complete");
+  const startDownload = async () => {
+    if (!videoInfo) return;
+    
+    setStatus("downloading");
+    
+    try {
+      const response = await apiRequest("POST", "/api/video/download", { url });
+      const data = await response.json();
+      
+      if (data.downloadUrl) {
+        for (let i = 0; i <= 100; i += 10) {
+          setProgress(i);
+          await new Promise((r) => setTimeout(r, 100));
+        }
+        
+        setStatus("complete");
+        
+        const link = document.createElement("a");
+        link.href = data.downloadUrl;
+        link.target = "_blank";
+        link.rel = "noopener noreferrer";
+        link.download = `${videoInfo.title || "video"}.mp4`;
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+      } else {
+        setError("Link de download não disponível. O vídeo pode ser privado ou restrito.");
+        setStatus("error");
+      }
+    } catch (err: any) {
+      console.error("Error downloading:", err);
+      setError("Erro ao iniciar download");
+      setStatus("error");
+    }
   };
 
   const resetDownload = () => {
@@ -108,6 +123,8 @@ export function DownloadCard() {
     setVideoInfo(null);
     setError("");
   };
+
+  const isProcessing = status === "validating" || status === "fetching" || status === "downloading";
 
   return (
     <Card className="mx-auto w-full max-w-3xl p-6 md:p-8">
@@ -121,7 +138,7 @@ export function DownloadCard() {
             placeholder="Cole a URL do vídeo (YouTube, Instagram ou TikTok)..."
             value={url}
             onChange={handleUrlChange}
-            disabled={status !== "idle" && status !== "error"}
+            disabled={isProcessing}
             className="h-14 pl-12 pr-4 font-mono text-base"
             data-testid="input-url"
           />
@@ -139,7 +156,7 @@ export function DownloadCard() {
           </div>
         )}
 
-        {videoInfo && status !== "idle" && (
+        {videoInfo && (status === "ready" || status === "downloading" || status === "complete") && (
           <div className="flex flex-col gap-4 rounded-md border border-border bg-muted/30 p-4 sm:flex-row">
             <div className="aspect-video w-full overflow-hidden rounded-md sm:w-48">
               <img
@@ -158,18 +175,16 @@ export function DownloadCard() {
                   <span className="capitalize">{videoInfo.platform}</span>
                 </Badge>
                 <Badge variant="outline">{videoInfo.duration}</Badge>
-                <Badge variant="outline">MP4</Badge>
+                <Badge variant="outline">{videoInfo.quality}</Badge>
               </div>
             </div>
           </div>
         )}
 
-        {(status === "downloading" || status === "complete") && (
+        {status === "downloading" && (
           <div className="space-y-2">
             <div className="flex items-center justify-between text-sm">
-              <span className="text-muted-foreground">
-                {status === "complete" ? "Download concluído!" : "Baixando..."}
-              </span>
+              <span className="text-muted-foreground">Preparando download...</span>
               <span className="font-medium">{progress}%</span>
             </div>
             <Progress value={progress} className="h-2" />
@@ -179,9 +194,13 @@ export function DownloadCard() {
         <div className="flex flex-col gap-3 sm:flex-row">
           {status === "complete" ? (
             <>
-              <Button className="flex-1 h-14 text-base gap-2" data-testid="button-download-file">
+              <Button 
+                className="flex-1 h-14 text-base gap-2" 
+                onClick={() => videoInfo?.downloadUrl && window.open(videoInfo.downloadUrl, "_blank")}
+                data-testid="button-download-file"
+              >
                 <Download className="h-5 w-5" />
-                Salvar Arquivo
+                Abrir Download
               </Button>
               <Button
                 variant="outline"
@@ -192,11 +211,30 @@ export function DownloadCard() {
                 Novo Download
               </Button>
             </>
+          ) : status === "ready" ? (
+            <>
+              <Button
+                className="flex-1 h-14 text-base gap-2"
+                onClick={startDownload}
+                data-testid="button-start-download"
+              >
+                <Download className="h-5 w-5" />
+                Baixar Vídeo
+              </Button>
+              <Button
+                variant="outline"
+                className="h-14 text-base"
+                onClick={resetDownload}
+                data-testid="button-cancel"
+              >
+                Cancelar
+              </Button>
+            </>
           ) : (
             <Button
               className="h-14 w-full text-base gap-2"
-              onClick={simulateDownload}
-              disabled={status !== "idle" && status !== "error"}
+              onClick={fetchVideoInfo}
+              disabled={isProcessing}
               data-testid="button-download"
             >
               {status === "validating" && (
@@ -220,7 +258,7 @@ export function DownloadCard() {
               {(status === "idle" || status === "error") && (
                 <>
                   <Download className="h-5 w-5" />
-                  Baixar Vídeo
+                  Buscar Vídeo
                 </>
               )}
             </Button>

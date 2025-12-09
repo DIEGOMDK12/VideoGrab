@@ -16,3 +16,20 @@ export const insertUserSchema = createInsertSchema(users).pick({
 
 export type InsertUser = z.infer<typeof insertUserSchema>;
 export type User = typeof users.$inferSelect;
+
+export const videoRequestSchema = z.object({
+  url: z.string().url("URL inválida"),
+});
+
+export type VideoRequest = z.infer<typeof videoRequestSchema>;
+
+export type Platform = "youtube" | "instagram" | "tiktok";
+
+export interface VideoInfo {
+  title: string;
+  thumbnail: string;
+  duration: string;
+  platform: Platform;
+  downloadUrl: string;
+  quality: string;
+}
